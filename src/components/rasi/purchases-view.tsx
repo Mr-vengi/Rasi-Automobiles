@@ -16,6 +16,7 @@ type Purchase = Tables<"purchases"> & {
 
 interface PurchasesViewProps {
   purchases: Purchase[];
+  products?: Tables<"products">[];
   search: string;
   loading: boolean;
   selectedPurchase: string | null;
@@ -27,6 +28,7 @@ interface PurchasesViewProps {
 
 export function PurchasesView({
   purchases,
+  products = [],
   search: externalSearch,
   loading,
   selectedPurchase,
@@ -210,17 +212,30 @@ export function PurchasesView({
                       </tr>
                     </thead>
                     <tbody className="divide-y font-mono">
-                      {(detailPurchase.purchase_items || []).map((item) => (
-                        <tr key={item.id}>
-                          <td className="p-2 font-sans">
-                            <p className="font-semibold text-foreground">{item.product_name}</p>
-                            <p className="text-[10px] text-muted-foreground">{item.sku}</p>
-                          </td>
-                          <td className="p-2 text-center font-bold">{Number(item.quantity).toFixed(0)}</td>
-                          <td className="p-2 text-right">₹{Number(item.unit_cost).toFixed(2)}</td>
-                          <td className="p-2 text-right font-bold text-foreground">₹{Number(item.line_total).toFixed(2)}</td>
-                        </tr>
-                      ))}
+                      {(detailPurchase.purchase_items || []).map((item) => {
+                        const prod = products.find((p) => p.id === item.product_id);
+                        const partName = item.product_name || prod?.product_name || item.product_id || "Unknown Part";
+                        const partSku = item.sku || prod?.sku || "";
+                        const qty = Number(item.quantity || 0);
+                        const unitCost = Number(item.unit_cost || 0);
+                        const rawItem = item as typeof item & { total_amount?: number; gst_rate?: number };
+                        const lineTotal = Number(
+                          item.line_total ??
+                            rawItem.total_amount ??
+                            qty * unitCost * (1 + Number(rawItem.gst_rate ?? 18) / 100)
+                        );
+                        return (
+                          <tr key={item.id}>
+                            <td className="p-2 font-sans">
+                              <p className="font-semibold text-foreground">{partName}</p>
+                              {partSku && <p className="text-[10px] text-muted-foreground">{partSku}</p>}
+                            </td>
+                            <td className="p-2 text-center font-bold">{qty.toFixed(0)}</td>
+                            <td className="p-2 text-right">₹{unitCost.toFixed(2)}</td>
+                            <td className="p-2 text-right font-bold text-foreground">₹{lineTotal.toFixed(2)}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

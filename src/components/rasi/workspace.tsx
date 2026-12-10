@@ -1273,6 +1273,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
           {page === "purchases" && (
             <PurchasesView
               purchases={purchases}
+              products={products}
               search={searchText}
               loading={purchasesQuery.isPending}
               selectedPurchase={selectedPurchase}
@@ -1379,7 +1380,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
       </main>
 
       <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !saving) { setDialog(null); setEditing(null); } }}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className={`max-h-[92vh] overflow-y-auto overflow-x-hidden ${dialog === "purchase" ? "sm:max-w-2xl" : "sm:max-w-lg"}`}>
           <DialogHeader>
             <DialogTitle>{dialogTitle(dialog, editing)}</DialogTitle>
             <DialogDescription>{dialogDescription(dialog)}</DialogDescription>
@@ -1428,7 +1429,16 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
             <PurchaseForm
               products={products}
               suppliers={suppliers}
+              categories={categories}
+              brands={brands}
               saving={saving}
+              onCreateProduct={async (values) => {
+                const saved = await saveProduct(values);
+                refreshAll();
+                return saved;
+              }}
+              onCategory={(name) => void submitAction(async () => { await saveCategory(name); refreshAll(); }, "Category added.")}
+              onBrand={(name) => void submitAction(async () => { await saveBrand(name); refreshAll(); }, "Brand added.")}
               onSubmit={(values) => void submitAction(() => receivePurchase(values), "Goods received. Stock and supplier balances updated.")}
             />
           )}

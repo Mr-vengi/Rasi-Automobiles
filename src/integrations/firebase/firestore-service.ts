@@ -1465,11 +1465,39 @@ export async function fbRecordCustomerPayment(
   }
 }
 
+function enrichPurchaseItems(purchases: any[]): any[] {
+  return purchases.map((purchase) => {
+    if (!Array.isArray(purchase?.purchase_items)) return purchase;
+    return {
+      ...purchase,
+      purchase_items: purchase.purchase_items.map((item: any) => {
+        const prod = memCache.products.find((p) => p.id === item.product_id);
+        const qty = Number(item.quantity || 0);
+        const cost = Number(item.unit_cost || 0);
+        const gst = Number(item.gst_rate ?? 18);
+        const disc = Number(item.discount_rate || 0);
+        const taxable = Number(item.taxable_amount ?? qty * cost * (1 - disc / 100));
+        const tax = Number(item.tax_amount ?? taxable * (gst / 100));
+        const computedTotal = taxable + tax;
+        return {
+          ...item,
+          product_name: item.product_name || prod?.product_name || "",
+          sku: item.sku || prod?.sku || "",
+          line_total: Number(item.line_total ?? item.total_amount ?? computedTotal),
+        };
+      }),
+    };
+  });
+}
+
 export async function fbLoadPurchases(): Promise<any[]> {
+  if (memCache.products.length === 0) {
+    await fbLoadProducts().catch(() => []);
+  }
   try {
     const snap = await withTimeout(getDocs(collection(db, "purchases")), 3500, null);
     if (snap && !snap.empty) {
-      const purchases = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as any);
+      const purchases = enrichPurchaseItems(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as any));
       purchases.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
       memCache.purchases = purchases;
       persist("purchases", memCache.purchases);
@@ -1478,7 +1506,7 @@ export async function fbLoadPurchases(): Promise<any[]> {
   } catch (e) {
     console.warn("Firestore getDocs purchases notice:", e);
   }
-  return memCache.purchases;
+  return enrichPurchaseItems(memCache.purchases);
 }
 
 export async function fbReceivePurchase(input: {
@@ -1497,10 +1525,12 @@ export async function fbReceivePurchase(input: {
   let totalTax = 0;
 
   const purchaseItems = input.items.map((item, index) => {
+    const prod = memCache.products.find((p) => p.id === item.product_id);
     const gross = item.quantity * item.unit_cost;
     const disc = gross * ((item.discount_rate || 0) / 100);
     const taxable = gross - disc;
     const tax = taxable * ((item.gst_rate || 18) / 100);
+    const lineTotal = taxable + tax;
 
     subtotal += taxable;
     totalTax += tax;
@@ -1509,13 +1539,16 @@ export async function fbReceivePurchase(input: {
       id: `po-item-${purchaseId}-${index + 1}`,
       purchase_id: purchaseId,
       product_id: item.product_id,
+      product_name: prod?.product_name || "",
+      sku: prod?.sku || "",
       quantity: item.quantity,
       unit_cost: item.unit_cost,
       discount_rate: item.discount_rate || 0,
       taxable_amount: taxable,
       gst_rate: item.gst_rate || 18,
       tax_amount: tax,
-      total_amount: taxable + tax,
+      line_total: lineTotal,
+      total_amount: lineTotal,
     };
   });
 
