@@ -1165,7 +1165,7 @@ export async function fbLoadSales(): Promise<any[]> {
 
   // 1. Populate from in-memory / localStorage cache
   for (const s of memCache.sales) {
-    if (s?.id && !deletedSet.has(s.id)) salesMap.set(s.id, s);
+    if (s?.id && !deletedSet.has(s.id) && !deletedSet.has(s.invoice_number)) salesMap.set(s.id, s);
   }
 
   // 2. Fetch from backend /api/sales (persistent data/sales.json)

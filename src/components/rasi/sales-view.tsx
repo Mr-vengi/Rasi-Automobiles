@@ -61,6 +61,7 @@ export function SalesView({
   const [payAmount, setPayAmount] = useState("");
   const [payMethod, setPayMethod] = useState<"cash" | "upi" | "card" | "bank_transfer">("cash");
   const [savingPayment, setSavingPayment] = useState(false);
+  const [deleteConfirmSale, setDeleteConfirmSale] = useState<Sale | null>(null);
 
   const query = (localSearch || externalSearch).trim().toLowerCase();
 
@@ -285,11 +286,7 @@ export function SalesView({
                                 variant="ghost"
                                 title={isEstimate ? "Delete Estimate" : "Delete Draft Invoice"}
                                 className="size-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                onClick={() => {
-                                  if (window.confirm(`Delete ${isEstimate ? "estimate" : "draft invoice"} ${sale.invoice_number || ""}?`)) {
-                                    onDeleteSale(sale.id);
-                                  }
-                                }}
+                                onClick={() => setDeleteConfirmSale(sale)}
                               >
                                 <Trash2 className="size-3.5" />
                               </Button>
@@ -445,6 +442,43 @@ export function SalesView({
                 </Button>
               </div>
             </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Estimate / Draft Confirmation Dialog */}
+      <Dialog open={deleteConfirmSale !== null} onOpenChange={(open) => { if (!open) setDeleteConfirmSale(null); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              {deleteConfirmSale?.status === "estimate" ? "Delete Estimate?" : "Delete Draft Invoice?"}
+            </DialogTitle>
+          </DialogHeader>
+          {deleteConfirmSale && (
+            <div className="space-y-4 text-xs">
+              <p className="text-muted-foreground">
+                Are you sure you want to delete{" "}
+                <strong className="font-mono text-foreground">{deleteConfirmSale.invoice_number || deleteConfirmSale.id}</strong>?
+                This action cannot be undone.
+              </p>
+              <div className="flex justify-end gap-2 pt-2 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setDeleteConfirmSale(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    const targetId = deleteConfirmSale.id;
+                    setDeleteConfirmSale(null);
+                    onDeleteSale?.(targetId);
+                  }}
+                >
+                  Delete
+                </Button>
+              </div>
+            </div>
           )}
         </DialogContent>
       </Dialog>
