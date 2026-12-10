@@ -137,6 +137,7 @@ export function InvoicePrinter({
 }: InvoicePrinterProps) {
   const [format, setFormat] = useState<"a4" | "thermal">(defaultFormat);
   const printAreaRef = useRef<HTMLDivElement>(null);
+  const hasAutoPrintedRef = useRef(false);
 
   const businessName = settings?.business_name || "Rasi Automobiles";
   const ownerName = settings?.owner_name || "";
@@ -185,6 +186,7 @@ export function InvoicePrinter({
   const customerState = sale.customers?.state || state;
 
   const invoiceNumber = sale.invoice_number;
+  const isEstimate = sale.status === "estimate" || String(invoiceNumber || "").startsWith("EST-");
   const invoiceDate = new Date(sale.sale_date).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "2-digit",
@@ -295,18 +297,24 @@ export function InvoicePrinter({
     }).catch(() => { });
   }, [sale, invoiceNumber, settings]);
 
-  // Auto print trigger when opened via "Complete & Print"
+  // Auto print trigger when opened via "Complete & Print" or "Estimate & Print"
   useEffect(() => {
-    if (!autoPrint) return;
+    if (!autoPrint) {
+      hasAutoPrintedRef.current = false;
+      return;
+    }
+    if (hasAutoPrintedRef.current) return;
 
     const printTimer = setTimeout(() => {
+      if (hasAutoPrintedRef.current) return;
+      hasAutoPrintedRef.current = true;
       const filename = `${invoiceNumber}_${(customerName || "Customer").replace(/[^a-zA-Z0-9]/g, "_")}`;
       if (printAreaRef.current) {
         printInvoiceViaIframe(printAreaRef.current, filename, format);
       } else {
         window.print();
       }
-    }, 400);
+    }, 250);
 
     return () => {
       clearTimeout(printTimer);
@@ -390,7 +398,7 @@ export function InvoicePrinter({
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${format === "a4" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
                 }`}
             >
-              A4 Tax Invoice
+              {isEstimate ? "A4 Estimate / Sample Bill" : "A4 Tax Invoice"}
             </button>
             <button
               type="button"
@@ -398,7 +406,7 @@ export function InvoicePrinter({
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${format === "thermal" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
                 }`}
             >
-              80mm Thermal Receipt
+              {isEstimate ? "80mm Estimate Receipt" : "80mm Thermal Receipt"}
             </button>
           </div>
         </div>
@@ -455,7 +463,9 @@ export function InvoicePrinter({
                     </div>
                   </div>
                   <div className="text-center flex-1 px-2">
-                    <p className="text-[11px] font-bold tracking-wider">TAX INVOICE</p>
+                    <p className="text-[11px] font-bold tracking-wider">
+                      {isEstimate ? "ESTIMATE / QUOTATION (SAMPLE BILL)" : "TAX INVOICE"}
+                    </p>
                     <h1 className="text-xl font-black tracking-wider uppercase mt-0.5">
                       {businessName.toUpperCase()}
                     </h1>
@@ -471,7 +481,7 @@ export function InvoicePrinter({
                     )}
                   </div>
                   <div className="text-[10px] italic text-right min-w-[140px]">
-                    Original for Recipient
+                    {isEstimate ? "Sample Bill · Not a Tax Invoice" : "Original for Recipient"}
                   </div>
                 </div>
               </div>
@@ -479,13 +489,13 @@ export function InvoicePrinter({
               {/* 2. INVOICE METADATA (Two-column bordered grid) */}
               <div className="grid grid-cols-2 border-b border-black text-[10px]">
                 <div className="p-2 border-r border-black space-y-0.5">
-                  <div className="flex"><span className="w-28 font-medium text-slate-700">Invoice No.</span><span>: <strong className="font-mono text-black">{invoiceNumber}</strong></span></div>
+                  <div className="flex"><span className="w-28 font-medium text-slate-700">{isEstimate ? "Estimate No." : "Invoice No."}</span><span>: <strong className="font-mono text-black">{invoiceNumber}</strong></span></div>
                   <div className="flex"><span className="w-28 font-medium text-slate-700">Dated</span><span>: <strong className="font-mono text-black">{invoiceDate}</strong></span></div>
                   <div className="flex"><span className="w-28 font-medium text-slate-700">Place of Supply</span><span>: {customerState || state} ({stateCode || "33"})</span></div>
                 </div>
                 <div className="p-2 space-y-0.5">
-                  <div className="flex"><span className="w-28 font-medium text-slate-700">Payment Mode</span><span>: <strong className="uppercase">{paymentMode}</strong></span></div>
-                  <div className="flex"><span className="w-28 font-medium text-slate-700">Payment Status</span><span>: <strong className={isPaid ? "text-emerald-700 font-bold" : "text-amber-700 font-bold"}>{isPaid ? "Paid in Full" : "Pending / Credit"}</strong></span></div>
+                  <div className="flex"><span className="w-28 font-medium text-slate-700">Payment Mode</span><span>: <strong className="uppercase">{isEstimate ? "ESTIMATE / QUOTE" : paymentMode}</strong></span></div>
+                  <div className="flex"><span className="w-28 font-medium text-slate-700">Payment Status</span><span>: <strong className={isEstimate ? "text-indigo-700 font-bold" : isPaid ? "text-emerald-700 font-bold" : "text-amber-700 font-bold"}>{isEstimate ? "Quotation / Sample Bill" : isPaid ? "Paid in Full" : "Pending / Credit"}</strong></span></div>
                   <div className="flex"><span className="w-28 font-medium text-slate-700">Reverse Charge</span><span>: No</span></div>
                 </div>
               </div>
@@ -790,8 +800,13 @@ export function InvoicePrinter({
 
             {/* Bill Meta */}
             <div className="py-2 border-b border-dashed border-slate-400 text-[10px] space-y-0.5">
+              {isEstimate && (
+                <div className="text-center font-black tracking-wider border border-dashed border-slate-800 py-0.5 mb-1">
+                  *** ESTIMATE / QUOTATION (SAMPLE BILL) ***
+                </div>
+              )}
               <div className="flex justify-between">
-                <span>Bill: <strong>{invoiceNumber}</strong></span>
+                <span>{isEstimate ? "Estimate:" : "Bill:"} <strong>{invoiceNumber}</strong></span>
                 <span>{invoiceDate}</span>
               </div>
               <div>Customer: <strong>{customerName}</strong></div>

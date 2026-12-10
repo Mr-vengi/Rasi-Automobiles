@@ -470,7 +470,7 @@ export async function createSale(
     customerDetails?: { customer_name: string; phone?: string; gstin?: string; billing_address?: string; state?: string } | null;
     extraCharge?: { label: string; amount: number } | null;
     interstate: boolean;
-    status: "draft" | "completed";
+    status: "draft" | "completed" | "estimate";
     idempotencyKey: string;
     tenderedAmount?: number;
     changeReturned?: number;

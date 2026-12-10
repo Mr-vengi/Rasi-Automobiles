@@ -25,7 +25,7 @@ import {
   loadPurchases, loadSales, loadSettings, loadSuppliers, receivePurchase,
   rasiKeys, saveBrand, saveCategory, saveCustomer, saveExpense, saveProduct,
   saveSupplier, updateSettings, syncAllToFirebase, deleteOrArchiveRecord,
-  clearAllProducts, clearAllSales, fbDeleteSale, fbSyncCustomersToFirebase, fbSyncSalesToFirebase,
+  clearAllProducts, clearAllSales, fbDeleteSale,
 } from "@/lib/rasi-data";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 
@@ -41,6 +41,7 @@ import { ExpensesView } from "./expenses-view";
 import { ReportsView } from "./reports-view";
 import { EmployeesView } from "./employees-view";
 import { SettingsView } from "./settings-view";
+import { InvoicePrinter } from "./invoice-printer";
 import {
   ProductForm, CustomerForm, SupplierForm, ExpenseForm, PurchaseForm,
   AdjustmentForm, dialogTitle, dialogDescription,
@@ -285,7 +286,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
   const salesQuery = useQuery({
     queryKey: rasiKeys.sales,
     queryFn: loadSales,
-    enabled: has("sales:read"),
+    enabled: has("sales:read") || has("pos:access"),
     refetchInterval: page === "customers" ? 5000 : false,
   });
   const purchasesQuery = useQuery({ queryKey: rasiKeys.purchases, queryFn: loadPurchases, enabled: has("purchases:read") });
@@ -691,7 +692,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
 
   const paidNow = [payment.cash, payment.upi, payment.card, payment.bank].reduce((sum, value) => sum + (Number(value) || 0), 0);
 
-  async function finishSale(status: "draft" | "completed") {
+  async function finishSale(status: "draft" | "completed" | "estimate") {
     if (cartRows.length === 0) { toast.error("Add a product to this bill first."); return; }
     if (status === "completed") {
       const missingCustomerDetails = [
@@ -713,9 +714,9 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
 
     // Allocate payment methods ensuring applied payments do not exceed bill total
     let remainingToAllocate = appliedPaid;
-    const rawPayments = status === "draft" ? [] : ([
+    const rawPayments = status === "completed" ? ([
       ["cash", payment.cash], ["upi", payment.upi], ["card", payment.card], ["bank_transfer", payment.bank],
-    ] as const).filter(([, amount]) => Number(amount) > 0);
+    ] as const).filter(([, amount]) => Number(amount) > 0) : [];
 
     const payments = rawPayments.map(([payment_method, amount]) => {
       const num = Number(amount);
@@ -782,11 +783,13 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
         changeReturned: changeReturn,
       });
       toast.success(
-        status === "draft"
-          ? "Bill saved as a draft."
-          : changeReturn > 0
-            ? `Sale completed! Return change ₹${changeReturn.toFixed(2)} to customer.`
-            : "Sale completed and stock updated."
+        status === "estimate"
+          ? "Estimate / Sample Bill generated."
+          : status === "draft"
+            ? "Bill saved as a draft."
+            : changeReturn > 0
+              ? `Sale completed! Return change ₹${changeReturn.toFixed(2)} to customer.`
+              : "Sale completed and stock updated."
       );
       setCart([]);
       setPayment(initialPayment());
@@ -801,15 +804,18 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
       }
       setResumeSaleId(null);
       await queryClient.refetchQueries({ queryKey: rasiKeys.sales });
-      await queryClient.refetchQueries({ queryKey: rasiKeys.customers });
-      await queryClient.invalidateQueries({ queryKey: rasiKeys.all });
-      if (status === "completed") {
-        changePage("sales", true);
+      if (status === "completed" || status === "estimate") {
+        if (isOwnerAdmin) {
+          changePage("sales", true);
+        }
         setSelectedSale(saleId);
         setAutoPrintSaleId(saleId);
       } else {
         changePage("sales");
       }
+      void queryClient.invalidateQueries({ queryKey: rasiKeys.products });
+      void queryClient.invalidateQueries({ queryKey: rasiKeys.customers });
+      void queryClient.invalidateQueries({ queryKey: rasiKeys.dashboard });
     } catch (error) {
       toast.error(readError(error));
     } finally {
@@ -1231,6 +1237,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
               onClearCart={clearActiveCart}
               isResumed={Boolean(resumeSaleId)}
               onSaveDraft={() => void finishSale("draft")}
+              onSaveEstimate={() => void finishSale("estimate")}
               onComplete={() => void finishSale("completed")}
               loading={saving}
             />
@@ -1255,19 +1262,6 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
               onClearAll={handleClearAllSales}
               settings={settings}
               onRefresh={refreshAll}
-              onSync={async () => {
-                try {
-                  const res = await fbSyncSalesToFirebase();
-                  if (res.error) {
-                    toast.warning(res.error, { duration: 9000 });
-                  } else {
-                    toast.success(`${res.count} invoice(s) synced to Firebase Cloud Firestore.`);
-                  }
-                  refreshAll();
-                } catch {
-                  toast.error("Failed to sync invoices to Firebase.");
-                }
-              }}
             />
           )}
           {page === "purchases" && (
@@ -1295,19 +1289,6 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
               onEdit={(record) => openEdit("customer", record)}
               onArchive={(record) => void archiveRecord("customers", record)}
               onExport={() => exportToCsv("rasi-customers", customers)}
-              onSync={async () => {
-                try {
-                  const res = await fbSyncCustomersToFirebase();
-                  if (res.error) {
-                    toast.warning(res.error, { duration: 9000 });
-                  } else {
-                    toast.success(`${res.count} customer(s) synced to Firebase Cloud Firestore.`);
-                  }
-                  refreshAll();
-                } catch {
-                  toast.error("Failed to sync customers to Firebase.");
-                }
-              }}
             />
           )}
           {page === "suppliers" && (
@@ -1451,6 +1432,39 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
           )}
         </DialogContent>
       </Dialog>
+
+      {page === "pos" && selectedSale && (() => {
+        const posSale = sales.find((s) => s.id === selectedSale);
+        if (!posSale) return null;
+        return (
+          <Dialog
+            open={true}
+            onOpenChange={(open) => {
+              if (!open) {
+                setSelectedSale(null);
+                setAutoPrintSaleId(null);
+              }
+            }}
+          >
+            <DialogContent className="max-w-4xl max-h-[94vh] overflow-y-auto p-4 sm:p-6">
+              <DialogHeader>
+                <DialogTitle>
+                  {posSale.status === "estimate" ? "Estimate / Quotation (Sample Bill)" : "Tax Invoice & Printing"}
+                </DialogTitle>
+              </DialogHeader>
+              <InvoicePrinter
+                sale={posSale}
+                settings={settings}
+                autoPrint={Boolean(autoPrintSaleId && autoPrintSaleId === posSale.id)}
+                onClose={() => {
+                  setSelectedSale(null);
+                  setAutoPrintSaleId(null);
+                }}
+              />
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
     </div>
   );
 }

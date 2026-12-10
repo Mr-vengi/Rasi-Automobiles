@@ -148,6 +148,11 @@ export async function directFirestoreDelete(collectionName: string, docId: strin
   }
 }
 
+// Session-scoped auto-sync guards (ensures missing items sync once without draining quota)
+const syncedCustomerIdsThisSession = new Set<string>();
+const syncedSaleIdsThisSession = new Set<string>();
+let firestoreQuotaBlocked = false;
+
 // In-memory + LocalStorage cache for instant UI response and resilient offline operation
 const memCache = {
   settings: DEFAULT_BUSINESS_SETTINGS,
@@ -812,6 +817,27 @@ export async function fbLoadCustomers(): Promise<Tables<"customers">[]> {
   list.sort((a, b) => (a.customer_name || "").localeCompare(b.customer_name || ""));
   memCache.customers = list;
   persist("customers", memCache.customers);
+
+  // Auto-sync any local/backend customers missing from Cloud Firestore (once per session per ID)
+  if (!firestoreQuotaBlocked && typeof window !== "undefined") {
+    void (async () => {
+      for (const c of list) {
+        if (firestoreQuotaBlocked) break;
+        if (!c?.id || remoteDocIds.has(c.id) || syncedCustomerIdsThisSession.has(c.id)) continue;
+        syncedCustomerIdsThisSession.add(c.id);
+        try {
+          await withTimeout(setDoc(doc(db, "customers", c.id), c, { merge: true }), 3500, null);
+        } catch (err: any) {
+          const msg = String(err?.message || err || "");
+          if (msg.includes("quota") || msg.includes("RESOURCE_EXHAUSTED") || err?.code === "resource-exhausted") {
+            firestoreQuotaBlocked = true;
+            break;
+          }
+        }
+      }
+    })();
+  }
+
   return list;
 }
 
@@ -1187,6 +1213,27 @@ export async function fbLoadSales(): Promise<any[]> {
   sales.sort((a, b) => new Date(b.created_at || b.sale_date || 0).getTime() - new Date(a.created_at || a.sale_date || 0).getTime());
   memCache.sales = sales;
   persist("sales", memCache.sales);
+
+  // Auto-sync any local/backend sales/estimates/drafts missing from Cloud Firestore (once per session per ID)
+  if (!firestoreQuotaBlocked && typeof window !== "undefined") {
+    void (async () => {
+      for (const s of sales) {
+        if (firestoreQuotaBlocked) break;
+        if (!s?.id || remoteDocIds.has(s.id) || syncedSaleIdsThisSession.has(s.id)) continue;
+        syncedSaleIdsThisSession.add(s.id);
+        try {
+          await withTimeout(setDoc(doc(db, "sales", s.id), s, { merge: true }), 3500, null);
+        } catch (err: any) {
+          const msg = String(err?.message || err || "");
+          if (msg.includes("quota") || msg.includes("RESOURCE_EXHAUSTED") || err?.code === "resource-exhausted") {
+            firestoreQuotaBlocked = true;
+            break;
+          }
+        }
+      }
+    })();
+  }
+
   return sales;
 }
 
@@ -1197,7 +1244,7 @@ export async function fbCreateSale(input: {
   customerDetails?: { customer_name: string; phone?: string; gstin?: string; billing_address?: string; state?: string } | null;
   extraCharge?: { label: string; amount: number } | null;
   interstate: boolean;
-  status: "draft" | "completed";
+  status: "draft" | "completed" | "estimate";
   idempotencyKey: string;
   tenderedAmount?: number;
   changeReturned?: number;
@@ -1269,13 +1316,16 @@ export async function fbCreateSale(input: {
   const roundedTotal = Math.round(exactTotal);
   const roundOff = Number((roundedTotal - exactTotal).toFixed(2));
 
-  const rawPaidAmount = input.payments.reduce((s, p) => s + Number(p.amount), 0);
-  const tenderedAmount = input.tenderedAmount !== undefined ? Number(input.tenderedAmount) : rawPaidAmount;
-  const changeReturned = input.changeReturned !== undefined ? Number(input.changeReturned) : Math.max(0, tenderedAmount - roundedTotal);
-  const appliedPaid = Math.min(roundedTotal, rawPaidAmount > 0 ? rawPaidAmount : tenderedAmount);
-  const balanceDue = Math.max(0, roundedTotal - appliedPaid);
+  const isEstimate = input.status === "estimate";
+  const rawPaidAmount = isEstimate ? 0 : input.payments.reduce((s, p) => s + Number(p.amount), 0);
+  const tenderedAmount = isEstimate ? 0 : (input.tenderedAmount !== undefined ? Number(input.tenderedAmount) : rawPaidAmount);
+  const changeReturned = isEstimate ? 0 : (input.changeReturned !== undefined ? Number(input.changeReturned) : Math.max(0, tenderedAmount - roundedTotal));
+  const appliedPaid = isEstimate ? 0 : Math.min(roundedTotal, rawPaidAmount > 0 ? rawPaidAmount : tenderedAmount);
+  const balanceDue = isEstimate ? 0 : Math.max(0, roundedTotal - appliedPaid);
 
-  const invoiceNum = `RA-${year}-${String(memCache.sales.length + 1001).padStart(4, "0")}`;
+  const invoiceNum = isEstimate
+    ? `EST-${year}-${String(memCache.sales.filter((s) => s.status === "estimate").length + 1001).padStart(4, "0")}`
+    : `RA-${year}-${String(memCache.sales.filter((s) => s.status !== "estimate").length + 1001).padStart(4, "0")}`;
 
   const customer = input.customerId ? memCache.customers.find((c) => c.id === input.customerId) || null : null;
   const resolvedCustomer = customer

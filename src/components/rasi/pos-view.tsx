@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Search, Barcode as BarcodeIcon, Plus, Minus, Trash2, ShoppingCart,
   CreditCard, Banknote, QrCode, User, AlertCircle, Check, Printer,
-  PauseCircle, ArrowRight, Sparkles, Filter, X, Smartphone
+  PauseCircle, ArrowRight, Sparkles, Filter, X, Smartphone, FileText
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +62,7 @@ interface PosViewProps {
   onClearCart?: () => void;
   isResumed?: boolean;
   onSaveDraft: () => void;
+  onSaveEstimate?: () => void;
   onComplete: () => void;
   loading: boolean;
   onQuickAddCustomer?: (customer: Tables<"customers">) => void;
@@ -91,6 +92,7 @@ export function PosView({
   onClearCart,
   isResumed = false,
   onSaveDraft,
+  onSaveEstimate,
   onComplete,
   loading,
 }: PosViewProps) {
@@ -872,22 +874,36 @@ export function PosView({
         </div>
 
         {/* Action Buttons */}
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={cart.length === 0 || loading}
-            onClick={onSaveDraft}
-            className="text-xs h-10 gap-1.5"
-          >
-            <PauseCircle className="size-4" /> Save as Draft
-          </Button>
+        <div className="space-y-2 pt-1">
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={cart.length === 0 || loading}
+              onClick={onSaveDraft}
+              className="text-xs h-9 gap-1.5"
+            >
+              <PauseCircle className="size-3.5" /> Save as Draft
+            </Button>
+
+            {onSaveEstimate && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={cart.length === 0 || loading}
+                onClick={onSaveEstimate}
+                className="text-xs h-9 gap-1.5 border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+              >
+                <FileText className="size-3.5" /> Estimate & Print
+              </Button>
+            )}
+          </div>
 
           <Button
             type="button"
             disabled={cart.length === 0 || loading}
             onClick={onComplete}
-            className="text-xs h-10 font-bold bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 shadow-sm"
+            className="w-full text-xs h-10 font-bold bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 shadow-sm"
           >
             <Printer className="size-4" /> Complete & Print
           </Button>

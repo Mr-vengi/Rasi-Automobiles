@@ -904,266 +904,266 @@ export function PurchaseForm({
 
   return (
     <>
-    <form onSubmit={handleSubmit} className="space-y-4 w-full min-w-0">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full min-w-0">
-        <div className="sm:col-span-2 space-y-1 min-w-0">
-          <Label className="text-xs">Supplier / Distributor *</Label>
-          <Select value={supplierId} onValueChange={setSupplierId}>
-            <SelectTrigger className="h-8 text-xs w-full truncate"><SelectValue placeholder="Select supplier" /></SelectTrigger>
-            <SelectContent>
-              {suppliers.map((s) => (
-                <SelectItem key={s.id} value={s.id}>{s.supplier_name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <form onSubmit={handleSubmit} className="space-y-4 w-full min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full min-w-0">
+          <div className="sm:col-span-2 space-y-1 min-w-0">
+            <Label className="text-xs">Supplier / Distributor *</Label>
+            <Select value={supplierId} onValueChange={setSupplierId}>
+              <SelectTrigger className="h-8 text-xs w-full truncate"><SelectValue placeholder="Select supplier" /></SelectTrigger>
+              <SelectContent>
+                {suppliers.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>{s.supplier_name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1 min-w-0">
+            <Label className="text-xs">Supplier Inv #</Label>
+            <Input value={invoiceRef} onChange={(e) => setInvoiceRef(e.target.value)} placeholder="e.g. INV-9821" className="h-8 text-xs font-mono w-full" />
+          </div>
         </div>
-        <div className="space-y-1 min-w-0">
-          <Label className="text-xs">Supplier Inv #</Label>
-          <Input value={invoiceRef} onChange={(e) => setInvoiceRef(e.target.value)} placeholder="e.g. INV-9821" className="h-8 text-xs font-mono w-full" />
-        </div>
-      </div>
 
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Received Items ({items.length})</p>
-          <div className="flex items-center gap-1.5">
-            {onCreateProduct && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Received Items ({items.length})</p>
+            <div className="flex items-center gap-1.5">
+              {onCreateProduct && (
+                <Button
+                  type="button"
+                  variant={showNewItem ? "secondary" : "outline"}
+                  size="sm"
+                  onClick={() => (showNewItem ? setShowNewItem(false) : openNewItemForm(partSearch.trim()))}
+                  className="h-7 gap-1 text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                >
+                  <PackagePlus className="size-3.5" /> {showNewItem ? "Cancel New Item" : "New Item"}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Search Parts Bar + Search Button */}
+          <div className="relative">
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={partSearch}
+                  onFocus={() => setSearchOpen(true)}
+                  onChange={(e) => {
+                    setPartSearch(e.target.value);
+                    setSearchOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      setSearchOpen(true);
+                      if (searchMatches.length === 1 && searchMatches[0]) {
+                        addProductToBill(searchMatches[0]);
+                      }
+                    }
+                  }}
+                  placeholder="Search parts by name, SKU, part # or OEM..."
+                  className="h-8 pl-8 pr-7 text-xs bg-background"
+                />
+                {partSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPartSearch("");
+                      setSearchOpen(false);
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label="Clear search"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
               <Button
                 type="button"
-                variant={showNewItem ? "secondary" : "outline"}
+                variant="secondary"
                 size="sm"
-                onClick={() => (showNewItem ? setShowNewItem(false) : openNewItemForm(partSearch.trim()))}
-                className="h-7 gap-1 text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                onClick={() => {
+                  if (partSearch.trim() && searchMatches.length > 0 && searchMatches[0]) {
+                    addProductToBill(searchMatches[0]);
+                  } else {
+                    setSearchOpen((prev) => !prev);
+                  }
+                }}
+                className="h-8 px-3 text-xs gap-1 font-medium shrink-0"
               >
-                <PackagePlus className="size-3.5" /> {showNewItem ? "Cancel New Item" : "New Item"}
+                <Plus className="size-3.5" /> Add
               </Button>
+            </div>
+
+            {searchOpen && (
+              <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-56 overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-lg">
+                {searchMatches.length > 0 ? (
+                  <div className="divide-y">
+                    {searchMatches.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => addProductToBill(p)}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-muted transition-colors"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-foreground truncate">{p.product_name}</p>
+                          <p className="text-[10px] font-mono text-muted-foreground">
+                            SKU: {p.sku} {p.part_number ? `· Part: ${p.part_number}` : ""} · Stock: {p.current_stock} {p.unit}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-mono font-bold text-primary">₹{Number(defaultCostFor(p)).toFixed(2)}</p>
+                          <p className="text-[10px] text-emerald-600 font-medium">+ Add</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-3 text-center text-xs text-muted-foreground space-y-2">
+                    <p>No matching part found for "{partSearch}".</p>
+                  </div>
+                )}
+                {onCreateProduct && (
+                  <div className="border-t bg-muted/30 p-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => openNewItemForm(partSearch.trim())}
+                      className="w-full h-7 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 gap-1.5"
+                    >
+                      <PackagePlus className="size-3.5" />
+                      {partSearch.trim() ? `Create "${partSearch.trim()}" as New Item` : "Create & Add New Item"}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="max-h-60 overflow-y-auto overflow-x-hidden space-y-2 rounded-lg border p-2 bg-muted/20 w-full min-w-0">
+            {items.length === 0 ? (
+              <div className="py-4 text-center text-xs text-muted-foreground">
+                Search above to add parts or click <strong>New Item</strong> to create a new spare part.
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="flex-1">Part / Item</span>
+                  <span className="w-16 text-center shrink-0">Qty</span>
+                  <span className="w-20 text-right shrink-0">Cost (₹)</span>
+                  <span className="w-8 shrink-0" />
+                </div>
+                {items.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-2 bg-background p-2 rounded border w-full min-w-0">
+                    <div className="flex-1 min-w-0 overflow-hidden">
+                      <Select value={item.productId} onValueChange={(val) => updateItem(idx, "productId", val)}>
+                        <SelectTrigger className="h-8 text-xs w-full truncate"><SelectValue placeholder="Select part" /></SelectTrigger>
+                        <SelectContent>
+                          {allProducts.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>{p.product_name} ({p.sku})</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="w-16 shrink-0">
+                      <Input
+                        type="number"
+                        placeholder="Qty"
+                        value={item.quantity}
+                        onChange={(e) => updateItem(idx, "quantity", e.target.value)}
+                        className="h-8 text-xs text-center w-full"
+                      />
+                    </div>
+                    <div className="w-20 shrink-0">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        placeholder="Cost"
+                        value={item.unitCost}
+                        onChange={(e) => updateItem(idx, "unitCost", e.target.value)}
+                        className="h-8 text-xs text-right w-full"
+                      />
+                    </div>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(idx)} className="size-8 text-destructive shrink-0">
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </>
             )}
           </div>
         </div>
 
-        {/* Search Parts Bar + Search Button */}
-        <div className="relative">
-          <div className="flex items-center gap-1.5">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={partSearch}
-                onFocus={() => setSearchOpen(true)}
-                onChange={(e) => {
-                  setPartSearch(e.target.value);
-                  setSearchOpen(true);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    setSearchOpen(true);
-                    if (searchMatches.length === 1 && searchMatches[0]) {
-                      addProductToBill(searchMatches[0]);
-                    }
-                  }
-                }}
-                placeholder="Search parts by name, SKU, part # or OEM..."
-                className="h-8 pl-8 pr-7 text-xs bg-background"
-              />
-              {partSearch && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPartSearch("");
-                    setSearchOpen(false);
-                  }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  aria-label="Clear search"
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                if (partSearch.trim() && searchMatches.length > 0 && searchMatches[0]) {
-                  addProductToBill(searchMatches[0]);
-                } else {
-                  setSearchOpen((prev) => !prev);
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3 w-full min-w-0">
+          <div className="space-y-1">
+            <Label className="text-xs">Amount Paid to Supplier Now (₹)</Label>
+            <Input type="number" step="0.01" value={paidNow} onChange={(e) => setPaidNow(e.target.value)} className="h-8 w-40 sm:w-44 text-xs font-bold" />
+          </div>
+          <div className="text-right ml-auto">
+            <p className="text-[11px] text-muted-foreground">Total Invoiced Amount:</p>
+            <p className="text-base font-black text-foreground">₹{totalBill.toFixed(2)}</p>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t">
+          <Button type="submit" disabled={saving} size="sm">
+            {saving ? "Updating Stock..." : "Confirm & Receive Goods"}
+          </Button>
+        </div>
+      </form>
+
+      {onCreateProduct && (
+        <Dialog open={showNewItem} onOpenChange={setShowNewItem}>
+          <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Add New Spare Part</DialogTitle>
+              <DialogDescription>Configure spare part details, pricing, stock levels and vehicle compatibility.</DialogDescription>
+            </DialogHeader>
+            <ProductForm
+              key={showNewItem ? `new-${newItemPrefill}` : "closed"}
+              record={null}
+              initialName={newItemPrefill}
+              categories={categories}
+              brands={brands}
+              suppliers={suppliers}
+              saving={creatingItem}
+              onCategory={onCategory}
+              onBrand={onBrand}
+              onSubmit={async (values) => {
+                setCreatingItem(true);
+                try {
+                  const opening = Number(values.opening_stock) || 0;
+                  const { opening_stock: _openingStock, ...record } = values;
+                  const created = await onCreateProduct({
+                    ...record,
+                    current_stock: 0,
+                  });
+                  setExtraProducts((prev) => [created, ...prev]);
+                  setItems((curr) => [
+                    ...curr,
+                    {
+                      productId: created.id,
+                      quantity: String(opening > 0 ? opening : 1),
+                      unitCost: String(created.purchase_price || 0),
+                      gstRate: String(created.gst_rate ?? 18),
+                    },
+                  ]);
+                  setShowNewItem(false);
+                  setPartSearch("");
+                  toast.success(`"${created.product_name}" added to catalog & bill!`);
+                } catch (err: any) {
+                  toast.error(err?.message || "Could not create item.");
+                } finally {
+                  setCreatingItem(false);
                 }
               }}
-              className="h-8 px-3 text-xs gap-1 font-medium shrink-0"
-            >
-              <Plus className="size-3.5" /> Add
-            </Button>
-          </div>
-
-          {searchOpen && (
-            <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-56 overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-lg">
-              {searchMatches.length > 0 ? (
-                <div className="divide-y">
-                  {searchMatches.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => addProductToBill(p)}
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-muted transition-colors"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-foreground truncate">{p.product_name}</p>
-                        <p className="text-[10px] font-mono text-muted-foreground">
-                          SKU: {p.sku} {p.part_number ? `· Part: ${p.part_number}` : ""} · Stock: {p.current_stock} {p.unit}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className="font-mono font-bold text-primary">₹{Number(defaultCostFor(p)).toFixed(2)}</p>
-                        <p className="text-[10px] text-emerald-600 font-medium">+ Add</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="p-3 text-center text-xs text-muted-foreground space-y-2">
-                  <p>No matching part found for "{partSearch}".</p>
-                </div>
-              )}
-              {onCreateProduct && (
-                <div className="border-t bg-muted/30 p-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openNewItemForm(partSearch.trim())}
-                    className="w-full h-7 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 gap-1.5"
-                  >
-                    <PackagePlus className="size-3.5" />
-                    {partSearch.trim() ? `Create "${partSearch.trim()}" as New Item` : "Create & Add New Item"}
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="max-h-60 overflow-y-auto overflow-x-hidden space-y-2 rounded-lg border p-2 bg-muted/20 w-full min-w-0">
-          {items.length === 0 ? (
-            <div className="py-4 text-center text-xs text-muted-foreground">
-              Search above to add parts or click <strong>New Item</strong> to create a new spare part.
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-2 px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                <span className="flex-1">Part / Item</span>
-                <span className="w-16 text-center shrink-0">Qty</span>
-                <span className="w-20 text-right shrink-0">Cost (₹)</span>
-                <span className="w-8 shrink-0" />
-              </div>
-              {items.map((item, idx) => (
-              <div key={idx} className="flex items-center gap-2 bg-background p-2 rounded border w-full min-w-0">
-                <div className="flex-1 min-w-0 overflow-hidden">
-                  <Select value={item.productId} onValueChange={(val) => updateItem(idx, "productId", val)}>
-                    <SelectTrigger className="h-8 text-xs w-full truncate"><SelectValue placeholder="Select part" /></SelectTrigger>
-                    <SelectContent>
-                      {allProducts.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>{p.product_name} ({p.sku})</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="w-16 shrink-0">
-                  <Input
-                    type="number"
-                    placeholder="Qty"
-                    value={item.quantity}
-                    onChange={(e) => updateItem(idx, "quantity", e.target.value)}
-                    className="h-8 text-xs text-center w-full"
-                  />
-                </div>
-                <div className="w-20 shrink-0">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    placeholder="Cost"
-                    value={item.unitCost}
-                    onChange={(e) => updateItem(idx, "unitCost", e.target.value)}
-                    className="h-8 text-xs text-right w-full"
-                  />
-                </div>
-                <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(idx)} className="size-8 text-destructive shrink-0">
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </div>
-              ))}
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3 w-full min-w-0">
-        <div className="space-y-1">
-          <Label className="text-xs">Amount Paid to Supplier Now (₹)</Label>
-          <Input type="number" step="0.01" value={paidNow} onChange={(e) => setPaidNow(e.target.value)} className="h-8 w-40 sm:w-44 text-xs font-bold" />
-        </div>
-        <div className="text-right ml-auto">
-          <p className="text-[11px] text-muted-foreground">Total Invoiced Amount:</p>
-          <p className="text-base font-black text-foreground">₹{totalBill.toFixed(2)}</p>
-        </div>
-      </div>
-
-      <div className="flex justify-end gap-2 pt-2 border-t">
-        <Button type="submit" disabled={saving} size="sm">
-          {saving ? "Updating Stock..." : "Confirm & Receive Goods"}
-        </Button>
-      </div>
-    </form>
-
-    {onCreateProduct && (
-      <Dialog open={showNewItem} onOpenChange={setShowNewItem}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Add New Spare Part</DialogTitle>
-            <DialogDescription>Configure spare part details, pricing, stock levels and vehicle compatibility.</DialogDescription>
-          </DialogHeader>
-          <ProductForm
-            key={showNewItem ? `new-${newItemPrefill}` : "closed"}
-            record={null}
-            initialName={newItemPrefill}
-            categories={categories}
-            brands={brands}
-            suppliers={suppliers}
-            saving={creatingItem}
-            onCategory={onCategory}
-            onBrand={onBrand}
-            onSubmit={async (values) => {
-              setCreatingItem(true);
-              try {
-                const opening = Number(values.opening_stock) || 0;
-                const { opening_stock: _openingStock, ...record } = values;
-                const created = await onCreateProduct({
-                  ...record,
-                  current_stock: 0,
-                });
-                setExtraProducts((prev) => [created, ...prev]);
-                setItems((curr) => [
-                  ...curr,
-                  {
-                    productId: created.id,
-                    quantity: String(opening > 0 ? opening : 1),
-                    unitCost: String(created.purchase_price || 0),
-                    gstRate: String(created.gst_rate ?? 18),
-                  },
-                ]);
-                setShowNewItem(false);
-                setPartSearch("");
-                toast.success(`"${created.product_name}" added to catalog & bill!`);
-              } catch (err: any) {
-                toast.error(err?.message || "Could not create item.");
-              } finally {
-                setCreatingItem(false);
-              }
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-    )}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import {
   Search, Printer, Download, Share2, Plus, Eye, Play, Undo2,
-  CheckCircle2, Clock, Ban, ArrowUpRight, DollarSign, Trash2, CloudUpload
+  CheckCircle2, Clock, Ban, ArrowUpRight, DollarSign, Trash2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,7 +36,6 @@ interface SalesViewProps {
   onClearAll?: () => void;
   settings?: Tables<"business_settings"> | null | undefined;
   onRefresh?: () => void;
-  onSync?: () => void;
 }
 
 export function SalesView({
@@ -55,7 +54,6 @@ export function SalesView({
   onClearAll,
   settings,
   onRefresh,
-  onSync,
 }: SalesViewProps) {
   const [localSearch, setLocalSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -163,6 +161,7 @@ export function SalesView({
             <SelectContent>
               <SelectItem value="ALL">All Invoices</SelectItem>
               <SelectItem value="completed">Completed</SelectItem>
+              <SelectItem value="estimate">Estimates / Quotes</SelectItem>
               <SelectItem value="draft">Saved Drafts</SelectItem>
               <SelectItem value="cancelled">Cancelled</SelectItem>
             </SelectContent>
@@ -182,16 +181,6 @@ export function SalesView({
               className="h-8 text-xs gap-1.5 text-destructive border-destructive/30 hover:bg-destructive/10"
             >
               <Trash2 className="size-3.5" /> Clear All Invoices
-            </Button>
-          )}
-          {onSync && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onSync}
-              className="h-8 text-xs gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50"
-            >
-              <CloudUpload className="size-3.5" /> Sync to Firebase
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={onExport} className="h-8 text-xs gap-1.5">
@@ -226,6 +215,7 @@ export function SalesView({
                 const due = Number(sale.balance_due);
                 const isPaid = due <= 0.01;
                 const isDraft = sale.status === "draft";
+                const isEstimate = sale.status === "estimate";
                 const isCancelled = sale.status === "cancelled";
 
                 const dateStr = new Date(sale.sale_date).toLocaleDateString("en-IN", {
@@ -248,12 +238,16 @@ export function SalesView({
                     </TableCell>
                     <TableCell className="text-center">
                       <Badge
-                        variant={isCancelled ? "destructive" : isDraft ? "outline" : isPaid ? "secondary" : "default"}
+                        variant={isCancelled ? "destructive" : isDraft || isEstimate ? "outline" : isPaid ? "secondary" : "default"}
                         className={`uppercase text-[9px] ${
-                          isPaid && !isCancelled && !isDraft ? "bg-emerald-50 text-emerald-700 border-emerald-200" : ""
+                          isEstimate
+                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                            : isPaid && !isCancelled && !isDraft
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : ""
                         }`}
                       >
-                        {isDraft ? "DRAFT" : isCancelled ? "CANCELLED" : isPaid ? "PAID" : "PARTIAL"}
+                        {isEstimate ? "ESTIMATE" : isDraft ? "DRAFT" : isCancelled ? "CANCELLED" : isPaid ? "PAID" : "PARTIAL"}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-mono font-bold text-foreground">₹{total.toFixed(2)}</TableCell>
@@ -265,7 +259,7 @@ export function SalesView({
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
-                        {isDraft ? (
+                        {isDraft || isEstimate ? (
                           <div className="flex items-center gap-1">
                             <Button
                               size="sm"
@@ -273,16 +267,26 @@ export function SalesView({
                               className="h-7 text-xs gap-1"
                               onClick={() => onResume(sale)}
                             >
-                              <Play className="size-3 text-primary" /> Resume
+                              <Play className="size-3 text-primary" /> {isEstimate ? "Convert to Bill" : "Resume"}
                             </Button>
+                            {isEstimate && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs gap-1 text-indigo-700 hover:bg-indigo-50"
+                                onClick={() => onSelect(sale.id)}
+                              >
+                                <Printer className="size-3.5" /> Print
+                              </Button>
+                            )}
                             {onDeleteSale && (
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                title="Delete Draft Invoice"
+                                title={isEstimate ? "Delete Estimate" : "Delete Draft Invoice"}
                                 className="size-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                                 onClick={() => {
-                                  if (window.confirm(`Delete draft invoice ${sale.invoice_number || ""}?`)) {
+                                  if (window.confirm(`Delete ${isEstimate ? "estimate" : "draft invoice"} ${sale.invoice_number || ""}?`)) {
                                     onDeleteSale(sale.id);
                                   }
                                 }}
@@ -370,7 +374,9 @@ export function SalesView({
       >
         <DialogContent className="max-w-4xl max-h-[94vh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle>Tax Invoice & Printing</DialogTitle>
+            <DialogTitle>
+              {currentSale?.status === "estimate" ? "Estimate / Quotation (Sample Bill)" : "Tax Invoice & Printing"}
+            </DialogTitle>
           </DialogHeader>
           {currentSale ? (
             <InvoicePrinter
