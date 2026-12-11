@@ -240,13 +240,12 @@ export function SalesView({
                     <TableCell className="text-center">
                       <Badge
                         variant={isCancelled ? "destructive" : isDraft || isEstimate ? "outline" : isPaid ? "secondary" : "default"}
-                        className={`uppercase text-[9px] ${
-                          isEstimate
+                        className={`uppercase text-[9px] ${isEstimate
                             ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                             : isPaid && !isCancelled && !isDraft
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                               : ""
-                        }`}
+                          }`}
                       >
                         {isEstimate ? "ESTIMATE" : isDraft ? "DRAFT" : isCancelled ? "CANCELLED" : isPaid ? "PAID" : "PARTIAL"}
                       </Badge>

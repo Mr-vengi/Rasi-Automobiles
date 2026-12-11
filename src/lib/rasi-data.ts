@@ -28,6 +28,9 @@ import {
   fbDeleteSale,
   fbLoadPurchases,
   fbReceivePurchase,
+  fbRecordPurchasePayment,
+  fbDeletePurchase,
+  fbDeletePurchasePayment,
   fbLoadEmployees,
   fbRegisterUserApproval,
   fbCheckUserApproval,
@@ -592,4 +595,27 @@ export async function clearAllSales(): Promise<void> {
 
 export async function deleteSale(saleId: string): Promise<void> {
   return fbDeleteSale(saleId);
+}
+
+export async function recordPurchasePayment(input: {
+  purchaseId: string;
+  amount: number;
+  paymentMethod: string;
+  paidDate: string;
+  referenceNumber?: string;
+  supplierReference?: string;
+}): Promise<void> {
+  await fbRecordPurchasePayment(input);
+}
+
+export async function deletePurchase(purchaseId: string): Promise<void> {
+  await fbDeletePurchase(purchaseId);
+}
+
+export async function deletePurchasePayment(input: {
+  purchaseId: string;
+  paymentId?: string;
+  paymentIndex?: number;
+}): Promise<any> {
+  return fbDeletePurchasePayment(input);
 }

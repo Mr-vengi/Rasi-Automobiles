@@ -572,15 +572,21 @@ export function PosView({
         {/* Invoice Line Items */}
         <div className="space-y-2 min-h-[220px] max-h-[300px] overflow-y-auto pr-1">
           {cart.length > 0 ? (
-            cart.map((line) => {
+            cart.map((line, idx) => {
               const isBelowCost = Number(line.product.selling_price) < Number(line.product.purchase_price);
+              const calcLine = totals.lines[idx];
+              const baseRate = calcLine
+                ? calcLine.taxableAmount / Math.max(1, line.quantity)
+                : Number(line.product.selling_price) / (1 + Number(line.product.gst_rate || 0) / 100);
+              const lineTax = calcLine?.taxAmount ?? (line.quantity * Number(line.product.selling_price) - baseRate * line.quantity);
+              const lineTotal = calcLine?.total ?? line.quantity * Number(line.product.selling_price);
               return (
                 <div key={line.productId} className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs bg-muted/10">
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-foreground truncate">{line.product.product_name}</p>
-                    <div className="flex items-center gap-2 text-[10px] text-muted-foreground mt-0.5">
-                      <span>Rate: ₹{Number(line.product.selling_price).toFixed(2)}</span>
-                      <span>GST: {Number(line.product.gst_rate)}%</span>
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground mt-0.5">
+                      <span>Rate (Excl. GST): ₹{baseRate.toFixed(2)}</span>
+                      <span>GST ({Number(line.product.gst_rate)}%): ₹{lineTax.toFixed(2)}</span>
                       {isBelowCost && <span className="text-destructive font-bold">Below Cost!</span>}
                     </div>
                   </div>
@@ -610,7 +616,7 @@ export function PosView({
 
                   {/* Line Total & Remove */}
                   <div className="text-right shrink-0 min-w-16">
-                    <p className="font-bold text-foreground">₹{(line.quantity * Number(line.product.selling_price)).toFixed(2)}</p>
+                    <p className="font-bold text-foreground">₹{lineTotal.toFixed(2)}</p>
                   </div>
 
                   <Button
@@ -704,8 +710,8 @@ export function PosView({
         {/* Totals & Calculations */}
         <div className="space-y-1.5 border-t pt-3 text-xs">
           <div className="flex justify-between text-muted-foreground">
-            <span>Subtotal:</span>
-            <span className="font-mono">₹{totals.subtotal.toFixed(2)}</span>
+            <span>Subtotal (Excl. GST):</span>
+            <span className="font-mono">₹{totals.taxableAmount.toFixed(2)}</span>
           </div>
           {extraCharge.enabled && extraCharge.amount > 0 && (
             <div className="flex justify-between text-amber-700 dark:text-amber-400 font-semibold">

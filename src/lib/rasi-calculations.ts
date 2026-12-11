@@ -71,7 +71,9 @@ export function calculateInvoiceTotals(
     const taxableCents = taxInclusive
       ? roundCents((grossCents * 10_000) / (10_000 + rateBasisPoints))
       : grossCents;
-    const taxCents = roundCents((taxableCents * rateBasisPoints) / 10_000);
+    const taxCents = taxInclusive
+      ? Math.max(0, grossCents - taxableCents)
+      : roundCents((taxableCents * rateBasisPoints) / 10_000);
     const cgstCents = isInterstate ? 0 : Math.floor(taxCents / 2);
     const sgstCents = isInterstate ? 0 : taxCents - cgstCents;
     const igstCents = isInterstate ? taxCents : 0;

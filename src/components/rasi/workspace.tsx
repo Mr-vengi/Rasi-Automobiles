@@ -688,7 +688,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
     unitPrice: Number(product.selling_price),
     discountRate,
     gstRate: Number(product.gst_rate),
-  })), interstate, Boolean(settings?.tax_inclusive));
+  })), interstate, true);
 
   const paidNow = [payment.cash, payment.upi, payment.card, payment.bank].reduce((sum, value) => sum + (Number(value) || 0), 0);
 
@@ -1275,6 +1275,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
               onSelect={setSelectedPurchase}
               onCreate={() => openCreate("purchase")}
               onExport={() => exportToCsv("rasi-purchases", purchases)}
+              onRefresh={refreshAll}
             />
           )}
           {page === "customers" && (

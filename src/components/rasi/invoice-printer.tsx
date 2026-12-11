@@ -832,7 +832,7 @@ export function InvoicePrinter({
                         <div className="text-[8px] text-slate-500 font-mono">{item.sku}</div>
                       </td>
                       <td className="py-1 text-center font-bold">{Number(item.quantity).toFixed(0)}</td>
-                      <td className="py-1 text-right">₹{Number(item.unit_price).toFixed(0)}</td>
+                      <td className="py-1 text-right">₹{Number(item.unit_price).toFixed(2)}</td>
                       <td className="py-1 text-right font-bold">
                         ₹{Number(item.line_total ?? (item as any).total_amount ?? (Number(item.quantity || 1) * Number(item.unit_price || 0))).toFixed(2)}
                       </td>

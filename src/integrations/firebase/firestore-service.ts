@@ -1268,24 +1268,25 @@ export async function fbCreateSale(input: {
 
   const saleItems = input.items.map((item, index) => {
     const prod = productMap.get(item.product_id);
-    const unitPrice = prod ? Number(prod.selling_price) : 0;
+    const inclusivePrice = prod ? Number(prod.selling_price) : 0;
     const unitCost = prod ? Number(prod.purchase_price) : 0;
-    const gstRate = prod ? Number(prod.gst_rate) : 18;
-    const gross = item.quantity * unitPrice;
+    const gstRate = prod ? Number(prod.gst_rate ?? 18) : 18;
+    const gross = item.quantity * inclusivePrice;
     const disc = gross * ((item.discount_rate || 0) / 100);
-    const taxable = gross - disc;
-    const tax = taxable * (gstRate / 100);
+    const netInclusive = gross - disc;
+    const taxable = Math.round((netInclusive * 100 * 10000) / (10000 + Math.round(gstRate * 100))) / 100;
+    const tax = Math.max(0, Math.round((netInclusive - taxable) * 100) / 100);
+    const baseUnitPrice = item.quantity > 0 ? Math.round((taxable / item.quantity) * 100) / 100 : 0;
+    const lineCgst = input.interstate ? 0 : Math.floor((tax * 100) / 2) / 100;
+    const lineSgst = input.interstate ? 0 : Math.round((tax - lineCgst) * 100) / 100;
+    const lineIgst = input.interstate ? tax : 0;
 
-    subtotal += gross;
+    subtotal += taxable;
     totalDiscount += disc;
     totalTax += tax;
-
-    if (input.interstate) {
-      igst += tax;
-    } else {
-      cgst += tax / 2;
-      sgst += tax / 2;
-    }
+    cgst += lineCgst;
+    sgst += lineSgst;
+    igst += lineIgst;
 
     return {
       id: `item-${saleId}-${index + 1}`,
@@ -1295,24 +1296,24 @@ export async function fbCreateSale(input: {
       part_number: prod?.part_number || "",
       hsn_code: prod?.hsn_code || "8708",
       quantity: item.quantity,
-      unit_price: unitPrice,
+      unit_price: baseUnitPrice,
       unit_cost: unitCost,
       discount_rate: item.discount_rate || 0,
       discount_amount: disc,
       taxable_amount: taxable,
       gst_rate: gstRate,
-      cgst_amount: input.interstate ? 0 : tax / 2,
-      sgst_amount: input.interstate ? 0 : tax / 2,
-      igst_amount: input.interstate ? tax : 0,
-      total_amount: taxable + tax,
-      line_total: taxable + tax,
+      cgst_amount: lineCgst,
+      sgst_amount: lineSgst,
+      igst_amount: lineIgst,
+      total_amount: netInclusive,
+      line_total: netInclusive,
     };
   });
 
   const extraChargeAmount = input.extraCharge && input.extraCharge.amount > 0 ? Number(input.extraCharge.amount) : 0;
   const extraChargeLabel = input.extraCharge?.label || "Extra Charge";
 
-  const exactTotal = subtotal - totalDiscount + totalTax + extraChargeAmount;
+  const exactTotal = subtotal + totalTax + extraChargeAmount;
   const roundedTotal = Math.round(exactTotal);
   const roundOff = Number((roundedTotal - exactTotal).toFixed(2));
 
@@ -1544,10 +1545,34 @@ export async function fbLoadPurchases(): Promise<any[]> {
   if (memCache.products.length === 0) {
     await fbLoadProducts().catch(() => []);
   }
+  let deletedSet = new Set<string>();
+  if (typeof window !== "undefined") {
+    try {
+      const arr = JSON.parse(localStorage.getItem("rasi_deleted_purchase_ids") || "[]");
+      if (Array.isArray(arr)) deletedSet = new Set(arr);
+    } catch { }
+  }
   try {
     const snap = await withTimeout(getDocs(collection(db, "purchases")), 3500, null);
     if (snap && !snap.empty) {
-      const purchases = enrichPurchaseItems(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as any));
+      const remotePurchases = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as any)
+        .filter((p) => {
+          if (deletedSet.has(p.id)) {
+            void directFirestoreDelete("purchases", p.id);
+            void deleteDoc(doc(db, "purchases", p.id)).catch(() => { });
+            return false;
+          }
+          return true;
+        });
+      const mergedMap = new Map<string, any>();
+      for (const p of memCache.purchases) {
+        if (p?.id && !deletedSet.has(p.id)) mergedMap.set(p.id, p);
+      }
+      for (const p of remotePurchases) {
+        mergedMap.set(p.id, p);
+      }
+      const purchases = enrichPurchaseItems(Array.from(mergedMap.values()));
       purchases.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
       memCache.purchases = purchases;
       persist("purchases", memCache.purchases);
@@ -1556,7 +1581,72 @@ export async function fbLoadPurchases(): Promise<any[]> {
   } catch (e) {
     console.warn("Firestore getDocs purchases notice:", e);
   }
-  return enrichPurchaseItems(memCache.purchases);
+  return enrichPurchaseItems(memCache.purchases.filter((p) => p?.id && !deletedSet.has(p.id)));
+}
+
+export async function fbDeletePurchase(purchaseId: string): Promise<void> {
+  await ensureFirebaseAuth().catch(() => { });
+  const cleanId = String(purchaseId).trim();
+  const target = memCache.purchases.find((p) => p.id === cleanId);
+
+  if (target) {
+    const now = new Date().toISOString();
+    // Reverse stock added by this purchase bill
+    if (Array.isArray(target.purchase_items)) {
+      for (const item of target.purchase_items) {
+        const prod = memCache.products.find((p) => p.id === item.product_id);
+        if (prod) {
+          const nextStock = Math.max(0, Number(prod.current_stock ?? 0) - Number(item.quantity || 0));
+          prod.current_stock = nextStock;
+          prod.updated_at = now;
+          void withTimeout(
+            setDoc(doc(db, "products", prod.id), { current_stock: nextStock, updated_at: now }, { merge: true }),
+            2500,
+            null
+          ).catch(() => { });
+        }
+      }
+      persist("products", memCache.products);
+    }
+
+    // Reverse supplier payable if any balance was due
+    const due = Number(target.balance_due || 0);
+    if (due > 0 && target.supplier_id) {
+      const sup = memCache.suppliers.find((s) => s.id === target.supplier_id);
+      if (sup) {
+        (sup as any).outstanding_payable = Math.max(0, Number((sup as any).outstanding_payable || 0) - due);
+        persist("suppliers", memCache.suppliers);
+        void withTimeout(
+          setDoc(doc(db, "suppliers", sup.id), { outstanding_payable: (sup as any).outstanding_payable, updated_at: now }, { merge: true }),
+          2500,
+          null
+        ).catch(() => { });
+      }
+    }
+  }
+
+  memCache.purchases = memCache.purchases.filter((p) => p.id !== cleanId);
+  persist("purchases", memCache.purchases);
+
+  if (typeof window !== "undefined") {
+    try {
+      const deletedList: string[] = JSON.parse(localStorage.getItem("rasi_deleted_purchase_ids") || "[]");
+      if (!deletedList.includes(cleanId)) {
+        deletedList.push(cleanId);
+        localStorage.setItem("rasi_deleted_purchase_ids", JSON.stringify(deletedList));
+      }
+    } catch { }
+  }
+
+  try {
+    await directFirestoreDelete("purchases", cleanId);
+  } catch { }
+
+  try {
+    await withTimeout(deleteDoc(doc(db, "purchases", cleanId)), 3500, null);
+  } catch (err) {
+    console.warn("Firestore delete purchase warning:", err);
+  }
 }
 
 export async function fbReceivePurchase(input: {
@@ -1671,6 +1761,161 @@ export async function fbReceivePurchase(input: {
   ).catch((err) => console.warn("Firestore savePurchase bg warning:", err));
 
   return purchaseId;
+}
+
+export async function fbRecordPurchasePayment(input: {
+  purchaseId: string;
+  amount: number;
+  paymentMethod: string;
+  paidDate: string;
+  referenceNumber?: string;
+  supplierReference?: string;
+}): Promise<void> {
+  await ensureFirebaseAuth().catch(() => { });
+  if (memCache.purchases.length === 0) {
+    await fbLoadPurchases().catch(() => []);
+  }
+  const purchase = memCache.purchases.find((p) => p.id === input.purchaseId);
+  if (!purchase) throw new Error("Purchase bill not found.");
+
+  const now = new Date().toISOString();
+  const payDate = input.paidDate || now.slice(0, 10);
+  const payAmount = Math.max(0, Number(input.amount || 0));
+  const totalAmount = Number(purchase.total_amount || 0);
+  const prevPaid = Number(purchase.paid_amount || 0);
+  const nextPaid = Math.min(totalAmount, Math.round((prevPaid + payAmount) * 100) / 100);
+  const nextDue = Math.max(0, Math.round((totalAmount - nextPaid) * 100) / 100);
+
+  const paymentEntry = {
+    id: `po-pay-${Date.now()}`,
+    purchase_id: purchase.id,
+    payment_method: input.paymentMethod || "cash",
+    amount: payAmount,
+    payment_date: payDate,
+    reference_number: (input.referenceNumber || "").trim(),
+    created_at: now,
+  };
+
+  const existingPayments = Array.isArray(purchase.payments)
+    ? purchase.payments
+    : Array.isArray(purchase.purchase_payments)
+      ? purchase.purchase_payments
+      : [];
+
+  if (payAmount > 0) {
+    purchase.payments = [...existingPayments, paymentEntry];
+    purchase.purchase_payments = purchase.payments;
+  }
+  purchase.paid_amount = nextPaid;
+  purchase.balance_due = nextDue;
+  purchase.paid_date = payDate;
+  if (input.supplierReference !== undefined) {
+    purchase.supplier_reference = input.supplierReference.trim();
+  }
+  purchase.updated_at = now;
+
+  persist("purchases", memCache.purchases);
+
+  if (payAmount > 0 && purchase.supplier_id) {
+    const sup = memCache.suppliers.find((s) => s.id === purchase.supplier_id);
+    if (sup) {
+      (sup as any).outstanding_payable = Math.max(
+        0,
+        Number((sup as any).outstanding_payable || 0) - payAmount
+      );
+      persist("suppliers", memCache.suppliers);
+      void withTimeout(
+        setDoc(doc(db, "suppliers", sup.id), { outstanding_payable: (sup as any).outstanding_payable, updated_at: now }, { merge: true }),
+        2500,
+        null
+      ).catch(() => { });
+    }
+  }
+
+  try {
+    await withTimeout(
+      setDoc(doc(db, "purchases", purchase.id), purchase, { merge: true }),
+      3500,
+      null
+    );
+  } catch (err) {
+    console.warn("Firestore updatePurchasePayment notice:", err);
+  }
+}
+
+export async function fbDeletePurchasePayment(input: {
+  purchaseId: string;
+  paymentId?: string;
+  paymentIndex?: number;
+}): Promise<any> {
+  await ensureFirebaseAuth().catch(() => { });
+  if (memCache.purchases.length === 0) {
+    await fbLoadPurchases().catch(() => []);
+  }
+  const purchase = memCache.purchases.find((p) => p.id === input.purchaseId);
+  if (!purchase) throw new Error("Purchase bill not found.");
+
+  const now = new Date().toISOString();
+  const existingPayments: any[] = Array.isArray(purchase.payments)
+    ? [...purchase.payments]
+    : Array.isArray(purchase.purchase_payments)
+      ? [...purchase.purchase_payments]
+      : [];
+
+  let removeIdx = -1;
+  if (input.paymentId) {
+    removeIdx = existingPayments.findIndex((p) => p.id === input.paymentId);
+  }
+  if (removeIdx < 0 && input.paymentIndex !== undefined && input.paymentIndex >= 0 && input.paymentIndex < existingPayments.length) {
+    removeIdx = input.paymentIndex;
+  }
+  if (removeIdx < 0) throw new Error("Payment entry not found.");
+
+  const removed = existingPayments[removeIdx];
+  const remaining = existingPayments.filter((_, idx) => idx !== removeIdx);
+  const totalAmount = Number(purchase.total_amount || 0);
+  const rawRemainingPaid = remaining.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const nextPaid = Math.min(totalAmount, Math.round(rawRemainingPaid * 100) / 100);
+  const nextDue = Math.max(0, Math.round((totalAmount - nextPaid) * 100) / 100);
+  const lastPayDate = remaining.length > 0 ? remaining[remaining.length - 1]?.payment_date || purchase.paid_date || null : null;
+
+  purchase.payments = remaining;
+  purchase.purchase_payments = remaining;
+  purchase.paid_amount = nextPaid;
+  purchase.balance_due = nextDue;
+  purchase.paid_date = lastPayDate;
+  purchase.updated_at = now;
+
+  persist("purchases", memCache.purchases);
+
+  const removedAmt = Number(removed?.amount || 0);
+  if (removedAmt > 0 && purchase.supplier_id) {
+    const sup = memCache.suppliers.find((s) => s.id === purchase.supplier_id);
+    if (sup) {
+      (sup as any).outstanding_payable = Math.max(
+        0,
+        Number((sup as any).outstanding_payable || 0) + removedAmt
+      );
+      persist("suppliers", memCache.suppliers);
+      void withTimeout(
+        setDoc(doc(db, "suppliers", sup.id), { outstanding_payable: (sup as any).outstanding_payable, updated_at: now }, { merge: true }),
+        2500,
+        null
+      ).catch(() => { });
+    }
+  }
+
+  try {
+    await withTimeout(
+      setDoc(doc(db, "purchases", purchase.id), purchase, { merge: true }),
+      3500,
+      null
+    );
+  } catch (err) {
+    console.warn("Firestore deletePurchasePayment notice:", err);
+  }
+
+  return { ...purchase };
 }
 
 export async function fbLoadEmployees(): Promise<any[]> {
