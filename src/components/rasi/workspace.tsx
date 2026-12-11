@@ -1375,10 +1375,15 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
               suppliers={suppliers}
               saving={saving}
               onSubmit={(values) => void submitAction(async () => {
-                const opening = Number(values.opening_stock);
+                const nextStock = Math.max(0, Number(values.opening_stock) || 0);
                 const { opening_stock: _openingStock, ...record } = values;
+                const prevStock = editing && "current_stock" in editing ? Number(editing.current_stock ?? 0) : 0;
                 const saved = await saveProduct(record, editing?.id);
-                if (!editing && opening > 0) await adjustInventory(saved.id, opening, "Opening stock");
+                if (!editing && nextStock > 0) {
+                  await adjustInventory(saved.id, nextStock, "Opening stock");
+                } else if (editing && nextStock !== prevStock) {
+                  await adjustInventory(saved.id, nextStock - prevStock, "Adjusted in Edit Spare Part");
+                }
               }, editing ? "Product updated." : "Product added.")}
               onCategory={(name) => void submitAction(async () => { await saveCategory(name); refreshAll(); }, "Category added.")}
               onBrand={(name) => void submitAction(async () => { await saveBrand(name); refreshAll(); }, "Brand added.")}

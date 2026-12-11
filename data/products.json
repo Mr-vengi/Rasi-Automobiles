@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "id": "prod-al-wl-cp-oe-88",
+    "business_id": "00000000-0000-4000-8000-000000000001",
+    "product_name": "10 HOLES WHEEL CUP OE TYPE",
+    "sku": "AL-WL-CP-OE",
+    "part_number": "AL-WL-CP-OE",
+    "oem_number": "",
+    "barcode": "AL-WL-CP-OE",
+    "brand_id": "br-16",
+    "brand_name": "IMPORTED",
+    "category_id": "cat-13",
+    "category_name": "HCV ACCESSORY",
+    "description": "",
+    "unit": "Set",
+    "purchase_price": 0,
+    "selling_price": 1800,
+    "wholesale_price": 1800,
+    "mrp": 1800,
+    "gst_rate": 18,
+    "hsn_code": "8708",
+    "current_stock": 3,
+    "minimum_stock": 0,
+    "maximum_stock": null,
+    "shelf_location": "",
+    "supplier_id": null,
+    "is_active": true,
+    "created_at": "2026-11-24T12:00:00.000Z",
+    "updated_at": "2026-12-11T10:59:56.161Z",
+    "archived_at": null
+  }
+]

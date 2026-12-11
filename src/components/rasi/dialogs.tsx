@@ -99,7 +99,7 @@ export function ProductForm({
   const [wholesalePrice, setWholesalePrice] = useState(String(record?.wholesale_price ?? "0"));
   const [gstRate, setGstRate] = useState(String(record?.gst_rate ?? "18"));
   const [hsnCode, setHsnCode] = useState(record?.hsn_code || "8708");
-  const [openingStock, setOpeningStock] = useState("0");
+  const [openingStock, setOpeningStock] = useState(record ? String(record.current_stock ?? "0") : "0");
   const [minimumStock, setMinimumStock] = useState(String(record?.minimum_stock ?? "5"));
   const [maximumStock, setMaximumStock] = useState(record?.maximum_stock ? String(record.maximum_stock) : "");
   const [shelfLocation, setShelfLocation] = useState(record?.shelf_location || "");
@@ -154,7 +154,7 @@ export function ProductForm({
       maximum_stock: maximumStock ? Number(maximumStock) : null,
       shelf_location: shelfLocation.trim(),
       description: description.trim(),
-      opening_stock: Number(openingStock) || 0,
+      opening_stock: Math.max(0, Number(openingStock) || 0),
     });
   };
 
@@ -443,18 +443,43 @@ export function ProductForm({
 
       {/* Stock Levels Box */}
       <div className="grid grid-cols-3 gap-3">
-        {!record && (
-          <div className="space-y-1">
-            <Label className="text-xs">Opening Stock</Label>
+        <div className="space-y-1">
+          <Label className="text-xs">{record ? "Current Stock Count" : "Opening Stock"}</Label>
+          <div className="flex items-center gap-1">
+            {record && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-7 shrink-0 text-xs"
+                onClick={() => setOpeningStock((prev) => String(Math.max(0, (Number(prev) || 0) - 1)))}
+                title="Decrease stock by 1"
+              >
+                -
+              </Button>
+            )}
             <Input
               type="number"
+              min="0"
               step="1"
               value={openingStock}
               onChange={(e) => setOpeningStock(e.target.value)}
-              className="h-8 text-xs"
+              className="h-8 text-xs text-center font-bold"
             />
+            {record && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-7 shrink-0 text-xs"
+                onClick={() => setOpeningStock((prev) => String((Number(prev) || 0) + 1))}
+                title="Increase stock by 1"
+              >
+                +
+              </Button>
+            )}
           </div>
-        )}
+        </div>
         <div className="space-y-1">
           <Label className="text-xs">Min. Alert Stock</Label>
           <Input
