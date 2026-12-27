@@ -77,20 +77,12 @@ export function ProductForm({
   const [barcode, setBarcode] = useState(record?.barcode || "");
   const [partNumber, setPartNumber] = useState(record?.part_number || "");
   const [oemNumber, setOemNumber] = useState(record?.oem_number || "");
-  const isInitialCustomCategory = Boolean(
-    record?.category_name && !categories.some((c) => c.name.toLowerCase() === record.category_name?.toLowerCase())
-  );
-  const isInitialCustomBrand = Boolean(
-    record?.brand_name && !brands.some((b) => b.name.toLowerCase() === record.brand_name?.toLowerCase())
-  );
 
   const [categoryName, setCategoryName] = useState(record?.category_name || "");
-  const [isCustomCategory, setIsCustomCategory] = useState(isInitialCustomCategory);
-  const [customCategory, setCustomCategory] = useState(isInitialCustomCategory ? (record?.category_name || "") : "");
+  const [categoryOpen, setCategoryOpen] = useState(false);
 
   const [brandName, setBrandName] = useState(record?.brand_name || "");
-  const [isCustomBrand, setIsCustomBrand] = useState(isInitialCustomBrand);
-  const [customBrand, setCustomBrand] = useState(isInitialCustomBrand ? (record?.brand_name || "") : "");
+  const [brandOpen, setBrandOpen] = useState(false);
   const [supplierId, setSupplierId] = useState(record?.supplier_id || "");
   const [unit, setUnit] = useState(record?.unit || "pcs");
   const [purchasePrice, setPurchasePrice] = useState(String(record?.purchase_price ?? "0"));
@@ -114,13 +106,35 @@ export function ProductForm({
   const marginPct = cost > 0 ? (marginAmt / cost) * 100 : 0;
   const isLoss = sell < cost;
 
+  const filteredCategories = useMemo(() => {
+    const q = categoryName.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => c.name.toLowerCase().includes(q));
+  }, [categories, categoryName]);
+
+  const filteredBrands = useMemo(() => {
+    const q = brandName.trim().toLowerCase();
+    if (!q) return brands;
+    return brands.filter((b) => b.name.toLowerCase().includes(q));
+  }, [brands, brandName]);
+
+  const exactCategoryMatch = useMemo(
+    () => categories.find((c) => c.name.toLowerCase() === categoryName.trim().toLowerCase()),
+    [categories, categoryName]
+  );
+
+  const exactBrandMatch = useMemo(
+    () => brands.find((b) => b.name.toLowerCase() === brandName.trim().toLowerCase()),
+    [brands, brandName]
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!productName.trim()) return alert("Product name is required.");
     if (!sku.trim()) return alert("SKU is required.");
 
-    const finalCategory = (isCustomCategory ? customCategory : categoryName).trim();
-    const finalBrand = (isCustomBrand ? customBrand : brandName).trim();
+    const finalCategory = categoryName.trim();
+    const finalBrand = brandName.trim();
 
     const catObj = categories.find((c) => c.name.toLowerCase() === finalCategory.toLowerCase());
     const brandObj = brands.find((b) => b.name.toLowerCase() === finalBrand.toLowerCase());
@@ -138,8 +152,8 @@ export function ProductForm({
       barcode: barcode.trim(),
       part_number: partNumber.trim(),
       oem_number: oemNumber.trim(),
-      brand_name: finalBrand,
-      category_name: finalCategory,
+      brand_name: brandObj ? brandObj.name : finalBrand,
+      category_name: catObj ? catObj.name : finalCategory,
       category_id: catObj ? catObj.id : null,
       brand_id: brandObj ? brandObj.id : null,
       supplier_id: supplierId && supplierId !== "none" ? supplierId : null,
@@ -213,135 +227,153 @@ export function ProductForm({
           />
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-1 relative">
           <div className="flex items-center justify-between">
             <Label className="text-xs">Category</Label>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !isCustomCategory;
-                setIsCustomCategory(next);
-                if (next && !customCategory && categoryName) {
-                  setCustomCategory(categoryName === "__OTHERS__" ? "" : categoryName);
-                }
-              }}
-              className="text-[10px] text-primary hover:underline font-medium"
-            >
-              {isCustomCategory ? "← Select from list" : "+ Type Others"}
-            </button>
+            {categoryName.trim() && (
+              <span className={`text-[10px] font-medium ${exactCategoryMatch ? "text-emerald-600" : "text-blue-600"}`}>
+                {exactCategoryMatch ? "✓ Available" : "+ Will add as new"}
+              </span>
+            )}
           </div>
-          {isCustomCategory ? (
-            <div className="flex items-center gap-1.5">
-              <Input
-                value={customCategory}
-                onChange={(e) => setCustomCategory(e.target.value)}
-                placeholder="Type custom category..."
-                className="h-8 text-xs"
-                autoFocus
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                onClick={() => setIsCustomCategory(false)}
-                title="Switch back to dropdown list"
-              >
-                ✕
-              </Button>
-            </div>
-          ) : (
-            <Select
+          <div className="relative">
+            <Input
               value={categoryName}
-              onValueChange={(val) => {
-                if (val === "__OTHERS__") {
-                  setIsCustomCategory(true);
-                  setCategoryName("");
-                } else {
-                  setCategoryName(val);
-                }
+              onFocus={() => setCategoryOpen(true)}
+              onBlur={() => setTimeout(() => setCategoryOpen(false), 150)}
+              onChange={(e) => {
+                setCategoryName(e.target.value);
+                setCategoryOpen(true);
               }}
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue placeholder="Select category" />
-              </SelectTrigger>
-              <SelectContent>
-                {categories.map((c) => (
-                  <SelectItem key={c.id} value={c.name}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-                <SelectItem value="__OTHERS__" className="font-semibold text-primary">
-                  + Add / Type Others...
-                </SelectItem>
-              </SelectContent>
-            </Select>
+              placeholder="Type or select category..."
+              className="h-8 text-xs pr-7"
+            />
+            {categoryName && (
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setCategoryName("");
+                  setCategoryOpen(true);
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear category"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+          {categoryOpen && (
+            <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-44 overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md">
+              {filteredCategories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setCategoryName(c.name);
+                    setCategoryOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                >
+                  <span>{c.name}</span>
+                  <span className="text-[10px] text-emerald-600 font-medium">Available</span>
+                </button>
+              ))}
+              {categoryName.trim() && !exactCategoryMatch && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    const nextCat = categoryName.trim();
+                    onCategory?.(nextCat);
+                    setCategoryName(nextCat);
+                    setCategoryOpen(false);
+                  }}
+                  className="flex w-full items-center gap-1.5 border-t bg-muted/30 px-2.5 py-1.5 text-left text-xs font-semibold text-primary hover:bg-muted"
+                >
+                  <Plus className="size-3.5" /> Add "{categoryName.trim()}" as new category
+                </button>
+              )}
+              {filteredCategories.length === 0 && !categoryName.trim() && (
+                <div className="px-2.5 py-2 text-xs text-muted-foreground">Type to search or add a category</div>
+              )}
+            </div>
           )}
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-1 relative">
           <div className="flex items-center justify-between">
             <Label className="text-xs">Brand</Label>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !isCustomBrand;
-                setIsCustomBrand(next);
-                if (next && !customBrand && brandName) {
-                  setCustomBrand(brandName === "__OTHERS__" ? "" : brandName);
-                }
-              }}
-              className="text-[10px] text-primary hover:underline font-medium"
-            >
-              {isCustomBrand ? "← Select from list" : "+ Type Others"}
-            </button>
+            {brandName.trim() && (
+              <span className={`text-[10px] font-medium ${exactBrandMatch ? "text-emerald-600" : "text-blue-600"}`}>
+                {exactBrandMatch ? "✓ Available" : "+ Will add as new"}
+              </span>
+            )}
           </div>
-          {isCustomBrand ? (
-            <div className="flex items-center gap-1.5">
-              <Input
-                value={customBrand}
-                onChange={(e) => setCustomBrand(e.target.value)}
-                placeholder="Type custom brand..."
-                className="h-8 text-xs"
-                autoFocus
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                onClick={() => setIsCustomBrand(false)}
-                title="Switch back to dropdown list"
-              >
-                ✕
-              </Button>
-            </div>
-          ) : (
-            <Select
+          <div className="relative">
+            <Input
               value={brandName}
-              onValueChange={(val) => {
-                if (val === "__OTHERS__") {
-                  setIsCustomBrand(true);
-                  setBrandName("");
-                } else {
-                  setBrandName(val);
-                }
+              onFocus={() => setBrandOpen(true)}
+              onBlur={() => setTimeout(() => setBrandOpen(false), 150)}
+              onChange={(e) => {
+                setBrandName(e.target.value);
+                setBrandOpen(true);
               }}
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue placeholder="Select brand" />
-              </SelectTrigger>
-              <SelectContent>
-                {brands.map((b) => (
-                  <SelectItem key={b.id} value={b.name}>
-                    {b.name}
-                  </SelectItem>
-                ))}
-                <SelectItem value="__OTHERS__" className="font-semibold text-primary">
-                  + Add / Type Others...
-                </SelectItem>
-              </SelectContent>
-            </Select>
+              placeholder="Type or select brand..."
+              className="h-8 text-xs pr-7"
+            />
+            {brandName && (
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setBrandName("");
+                  setBrandOpen(true);
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear brand"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+          {brandOpen && (
+            <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-44 overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md">
+              {filteredBrands.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setBrandName(b.name);
+                    setBrandOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                >
+                  <span>{b.name}</span>
+                  <span className="text-[10px] text-emerald-600 font-medium">Available</span>
+                </button>
+              ))}
+              {brandName.trim() && !exactBrandMatch && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    const nextBrand = brandName.trim();
+                    onBrand?.(nextBrand);
+                    setBrandName(nextBrand);
+                    setBrandOpen(false);
+                  }}
+                  className="flex w-full items-center gap-1.5 border-t bg-muted/30 px-2.5 py-1.5 text-left text-xs font-semibold text-primary hover:bg-muted"
+                >
+                  <Plus className="size-3.5" /> Add "{brandName.trim()}" as new brand
+                </button>
+              )}
+              {filteredBrands.length === 0 && !brandName.trim() && (
+                <div className="px-2.5 py-2 text-xs text-muted-foreground">Type to search or add a brand</div>
+              )}
+            </div>
           )}
         </div>
 

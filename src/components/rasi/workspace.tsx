@@ -170,7 +170,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed?.items)) return parsed.items;
         }
-      } catch {}
+      } catch { }
     }
     return [];
   });
@@ -182,7 +182,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
           const parsed = JSON.parse(stored);
           if (parsed?.customerId) return parsed.customerId;
         }
-      } catch {}
+      } catch { }
     }
     return "walk-in";
   });
@@ -200,7 +200,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
             };
           }
         }
-      } catch {}
+      } catch { }
     }
     return {
       name: "",
@@ -217,7 +217,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
           const parsed = JSON.parse(stored);
           if (parsed?.extraCharge) return parsed.extraCharge;
         }
-      } catch {}
+      } catch { }
     }
     return {
       enabled: false,
@@ -234,7 +234,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
           const parsed = JSON.parse(stored);
           if (typeof parsed?.interstate === "boolean") return parsed.interstate;
         }
-      } catch {}
+      } catch { }
     }
     return false;
   });
@@ -247,7 +247,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
           const parsed = JSON.parse(stored);
           if (parsed?.saleId) return parsed.saleId;
         }
-      } catch {}
+      } catch { }
     }
     return null;
   });
@@ -449,7 +449,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
       const draftId = resumeSaleId;
       void fbDeleteSale(draftId).then(() => {
         void queryClient.invalidateQueries({ queryKey: rasiKeys.sales });
-      }).catch(() => {});
+      }).catch(() => { });
     }
     setCart([]);
     setPayment(initialPayment());
@@ -459,7 +459,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
     setInterstate(false);
     setResumeSaleId(null);
     if (typeof window !== "undefined") {
-      try { sessionStorage.removeItem("rasi_active_cart"); } catch {}
+      try { sessionStorage.removeItem("rasi_active_cart"); } catch { }
     }
   }
 
@@ -476,7 +476,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
         setInterstate(false);
         setResumeSaleId(null);
         if (typeof window !== "undefined") {
-          try { sessionStorage.removeItem("rasi_active_cart"); } catch {}
+          try { sessionStorage.removeItem("rasi_active_cart"); } catch { }
         }
       }
       await queryClient.refetchQueries({ queryKey: rasiKeys.sales });
@@ -493,7 +493,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (cart.length === 0) {
-      try { sessionStorage.removeItem("rasi_active_cart"); } catch {}
+      try { sessionStorage.removeItem("rasi_active_cart"); } catch { }
       if (resumeSaleId) {
         setResumeSaleId(null);
       }
@@ -512,7 +512,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
             interstate,
           })
         );
-      } catch {}
+      } catch { }
     }
   }, [cart, resumeSaleId, customerId, customerDetails, extraCharge, interstate]);
 
@@ -797,7 +797,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
       setCustomerDetails({ name: "", phone: "", gstin: "", address: "" });
       setExtraCharge({ enabled: false, label: "Auto Charge", amount: 0 });
       if (typeof window !== "undefined") {
-        try { sessionStorage.removeItem("rasi_active_cart"); } catch {}
+        try { sessionStorage.removeItem("rasi_active_cart"); } catch { }
       }
       if (resumeSaleId && resumeSaleId !== saleId && status === "completed") {
         void fbDeleteSale(resumeSaleId).catch(() => { });
@@ -995,25 +995,25 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
 
     const targetCustomerDetails = sale.customers
       ? {
-          name: sale.customers.customer_name === "Walk-in Customer" ? "" : sale.customers.customer_name || "",
-          phone: sale.customers.phone ? sale.customers.phone.replace(/\D/g, "").slice(-10) : "",
-          gstin: sale.customers.gstin || "",
-          address: sale.customers.billing_address || "",
-        }
+        name: sale.customers.customer_name === "Walk-in Customer" ? "" : sale.customers.customer_name || "",
+        phone: sale.customers.phone ? sale.customers.phone.replace(/\D/g, "").slice(-10) : "",
+        gstin: sale.customers.gstin || "",
+        address: sale.customers.billing_address || "",
+      }
       : {
-          name: "",
-          phone: "",
-          gstin: "",
-          address: "",
-        };
+        name: "",
+        phone: "",
+        gstin: "",
+        address: "",
+      };
 
     const targetExtraCharge =
       sale.extra_charge_amount && Number(sale.extra_charge_amount) > 0
         ? {
-            enabled: true,
-            label: sale.extra_charge_label || "Auto Charge",
-            amount: Number(sale.extra_charge_amount),
-          }
+          enabled: true,
+          label: sale.extra_charge_label || "Auto Charge",
+          amount: Number(sale.extra_charge_amount),
+        }
         : { enabled: false, label: "Auto Charge", amount: 0 };
 
     const targetInterstate = Boolean(sale.is_interstate);
@@ -1031,7 +1031,7 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
             interstate: targetInterstate,
           })
         );
-      } catch {}
+      } catch { }
     }
 
     setResumeSaleId(sale.id);
@@ -1385,8 +1385,8 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
                   await adjustInventory(saved.id, nextStock - prevStock, "Adjusted in Edit Spare Part");
                 }
               }, editing ? "Product updated." : "Product added.")}
-              onCategory={(name) => void submitAction(async () => { await saveCategory(name); refreshAll(); }, "Category added.")}
-              onBrand={(name) => void submitAction(async () => { await saveBrand(name); refreshAll(); }, "Brand added.")}
+              onCategory={async (name) => { await saveCategory(name); refreshAll(); }}
+              onBrand={async (name) => { await saveBrand(name); refreshAll(); }}
             />
           )}
           {dialog === "customer" && (
@@ -1424,8 +1424,8 @@ export function RasiWorkspace({ initialPage }: { initialPage?: Page } = {}) {
                 refreshAll();
                 return saved;
               }}
-              onCategory={(name) => void submitAction(async () => { await saveCategory(name); refreshAll(); }, "Category added.")}
-              onBrand={(name) => void submitAction(async () => { await saveBrand(name); refreshAll(); }, "Brand added.")}
+              onCategory={async (name) => { await saveCategory(name); refreshAll(); }}
+              onBrand={async (name) => { await saveBrand(name); refreshAll(); }}
               onSubmit={(values) => void submitAction(() => receivePurchase(values), "Goods received. Stock and supplier balances updated.")}
             />
           )}
