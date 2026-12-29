@@ -277,7 +277,6 @@ export function ProductForm({
                   className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs hover:bg-muted"
                 >
                   <span>{c.name}</span>
-                  <span className="text-[10px] text-emerald-600 font-medium">Available</span>
                 </button>
               ))}
               {categoryName.trim() && !exactCategoryMatch && (
@@ -352,7 +351,6 @@ export function ProductForm({
                   className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs hover:bg-muted"
                 >
                   <span>{b.name}</span>
-                  <span className="text-[10px] text-emerald-600 font-medium">Available</span>
                 </button>
               ))}
               {brandName.trim() && !exactBrandMatch && (
